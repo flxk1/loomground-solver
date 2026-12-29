@@ -25,6 +25,8 @@ def main(argv=None):
         from loomground_solver import method  # installed kernel; never re-implemented
         name = payload.pop("method", DEFAULT_METHOD)
         result = method(name)(**payload)
+        if result.get("ranking") == []:
+            raise ValueError(f"the ranking is empty (method {name!r})")
     except (ImportError, KeyError, OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

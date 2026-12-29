@@ -1,41 +1,34 @@
 # opponent-modeler - reference
 
-## How it runs — wraps the installed kernel, never re-implements it
+## What runs
 
-The work is the `loomground_solver` kernel: `scenario` possible-worlds (one world per opponent
-type), the `decision` methods (which option a maximin / maximax / expected-utility opponent
-picks), the `world_model` add-on (their tracked state), and `narrow` / fingerprint-space
-inference to pin their type from the pairs of situations already seen. This skill builds the
-request and reads the result; it holds no copied engine and fails closed if the kernel is absent.
-
-Deeper recursive belief modelling (an opponent reasoning about your reasoning) is expressed by
-composing scenarios or registering a method with `register_method` — the kernel ships the
-decision-theoretic and possible-worlds substrate, not a fixed recursion depth.
+`scripts/run.py` and `solver_opponent_model` call one decision method of the installed
+`loomground_solver` kernel per call. This skill holds no engine of its own.
 
 ## Inputs
 
-- **options** — the moves available to the opponent.
-- **payoffs** — their valuation over outcomes (from the situation, not invented).
-- **observations** — prior behaviour, used to infer type.
-- **profile / method** — which decision rule to attribute (default: expected-utility with a
-  maximin fallback for a cautious adversary).
+- `payoffs` - `{their move: {state: value to them}}`, higher is better.
+- `probabilities` - `{state: p}`, used by `expected_utility`. An unmatched state counts as 0; left
+  out, all states are equally likely.
+- `method` - `expected_utility` (default), `maximin`, `maximax`, `minimax_regret`.
+
+There is no input for observations or for a type. Other keys are ignored without a warning.
 
 ## What it returns
 
-The opponent's likely move with the method that produced it, the inferred type and its
-confidence, the tendencies you can exploit, and — for any branch the evidence does not settle —
-an `ESCALATE` rather than a guess. Signed and replayable.
+`{"method": ..., "result": {"choice": ..., "ranking": [...], "scores": {...}}}`. The tool puts
+this under `result` in its own reply, so there the scores are at `result.result.scores`. For `minimax_regret` lower scores are better. Equal scores
+keep their input order; ties are not marked.
+
+It does not return an inferred type, a confidence, exploitable points, an escalation status or a
+signature. The same input gives the same output, so a result can be checked by running it again;
+that checks the arithmetic, not the prediction.
 
 ## Guardrails
 
-- **Options and payoffs are given, not fabricated.** The skill reasons; it does not invent the
-  game.
-- **The kernel disposes.** Every prediction carries its method and trace; nothing is asserted
-  without one.
-- **Escalate the undecided.** An unpinned type or branch returns `ESCALATE`.
-- **Provider-neutral, local-first, no external side effects.**
+- Options and payoffs come from the user; do not invent the game.
+- Name the method with every result.
 
 ## Pairing
 
-This skill reasons under uncertainty and feeds `strategic-analysis` and `probability-tracker`.
-Questions of obligation hand off to the separately licensed host governance package.
+The ranking can inform `strategic-analysis`; carry the numbers over yourself.

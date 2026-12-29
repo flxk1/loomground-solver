@@ -1,6 +1,6 @@
 ---
 name: analyse-risks
-description: Score and rank risks by impact x likelihood and prioritise mitigations, via the kernel's decision methods. Solver analytic skill; fails closed without the kernel. Use when the user has a set of risks to score, rank, or prioritise for mitigation. Triggers - "analyse the risks", "risk matrix", "score these risks", "what to mitigate first".
+description: Rank a list of risks by impact x likelihood with the kernel's expected_utility method, using impacts and likelihoods the user supplies. Solver analytic skill; fails closed without the kernel. Use when the user has risks to score, rank, or order for mitigation. Do not use it to find risks or to have mitigations written by the kernel; it returns only a choice, a ranking and scores. Triggers - "analyse the risks", "rank these risks", "score these risks", "what to mitigate first".
 allowed-tools: solver_analyse_risks
 governance:
   grade: L1
@@ -22,26 +22,50 @@ governance:
 
 # analyse-risks
 
-Take a list of risks and turn it into a defensible priority order. Each risk gets an impact and a
-likelihood; the kernel scores and ranks them, and proposes mitigations in priority order — with
-the scoring scheme shown so the ranking is auditable, not a black box.
+Rank risks by impact x likelihood. The user supplies both numbers for every risk. The kernel
+multiplies and sorts them; it returns `choice` (the first risk), `ranking` and `scores`, nothing else.
 
 ## Run it
 
-Primary path: call `solver_analyse_risks` with `{"vectors":{"riskA":[impact,likelihood]}}` —
-the same JSON the script reads on stdin; it returns exactly what the script prints.
+Always set `method` to `expected_utility`. Give each risk its own state, so that its score is
+its impact times its likelihood.
 
-Shell fallback:
+Primary path: call `solver_analyse_risks` with `payoffs` and `probabilities` inside `extra`:
+
+```json
+{"method": "expected_utility",
+ "extra": {"payoffs": {"bike-theft": {"bike-theft": 7}, "card-reader": {"card-reader": 2}, "stand-breaks": {"stand-breaks": 6}},
+           "probabilities": {"bike-theft": 0.15, "card-reader": 0.65, "stand-breaks": 0.35}}}
+```
+
+It ranks `stand-breaks, card-reader, bike-theft` with scores 2.1, 1.3, 1.05. Through the tool the path is `result.result`, for example `result.result.scores`.
+
+Shell fallback (no `extra`; the keys go at the top level, and the output path is `result.scores`):
 
 ```
-echo '{"vectors":{"riskA":[impact,likelihood]}}' | python3 scripts/run.py
+echo '{"method":"expected_utility","payoffs":{"bike-theft":{"bike-theft":7},"card-reader":{"card-reader":2},"stand-breaks":{"stand-breaks":6}},"probabilities":{"bike-theft":0.15,"card-reader":0.65,"stand-breaks":0.35}}' | python3 scripts/run.py
 ```
 
 Delegates to the installed engine; holds no copied logic and exits non-zero if the engine is absent.
+The script also exits non-zero when the ranking is empty; the tool does not.
 
-The mitigation priority is released only by the workspace owner; until then it is a draft, not a decision.
+A risk given without a probability stays in the ranking with score 0. So check the inputs (one
+probability per risk, names spelled the same), not only that every risk is listed.
+
+## Do not rely on the default
+
+Without `method` the call uses `pareto`. It does not multiply: `vectors` `{risk: [impact,
+likelihood]}` score 1 only if no other risk is at least as high on both numbers and higher on one,
+and 0 otherwise. Several risks can all score 1.
+
+## In the answer
+
+- Show the scheme: impact scale, likelihood scale, score = impact x likelihood.
+- Mark any impact or likelihood you estimated.
+- Mitigations, thresholds and heat maps are not returned. If you add them, say they are your own suggestion.
+- The mitigation priority is released only by the workspace owner; until then it is a draft, not a decision.
 
 ## More
 
-- `references/reference.md` - full inputs, semantics, and guardrails.
-- `references/eval.json` - what it wraps, determinism, and test status.
+- `references/reference.md` - inputs, outputs, limits.
+- `references/eval.json` - what it wraps.

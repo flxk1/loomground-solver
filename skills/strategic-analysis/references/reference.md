@@ -1,32 +1,45 @@
 # strategic-analysis - reference
 
-## How it runs — wraps the installed kernel
+## What runs
 
-Uses the `loomground_solver` `decision` methods — **maximin, maximax, Hurwicz, minimax-regret,
-satisficing, Pareto dominance, lexicographic** — plus `scenario` possible-worlds resolution and
-`narrow` inference in fingerprint space. This skill assembles the options, payoffs and worlds and
-reads the ranked result; it re-implements none of it and fails closed without the kernel.
+`scripts/run.py` and `solver_strategy` call one `decision` method of the installed
+`loomground_solver` kernel per call. This skill holds no engine of its own.
 
-The kernel provides decision-theoretic and possible-worlds reasoning, not a built-in Nash or
-Level-k equilibrium solver. Where an equilibrium concept is wanted, it is added as a registered
-method (`register_method`) — this skill will use it if present and otherwise reasons with the
-shipped decision rules, saying which it used.
+## Methods and inputs
+
+| method | input | note |
+|---|---|---|
+| `minimax_regret` (default) | `payoffs` | scores are largest regret; lower is better |
+| `maximin`, `maximax` | `payoffs` | worst or best value per option |
+| `hurwicz` | `payoffs`, `alpha` (default 0.5) | alpha x best + (1 - alpha) x worst |
+| `expected_utility` | `payoffs`, `probabilities` | without probabilities, all states equally likely |
+| `satisficing` | `valuations` `{option: number}`, `aspiration` (default 0) | lists options at or above the aspiration, in input order; none gives an empty ranking |
+| `pareto` | `vectors` `{option: [values]}` | 1 if not dominated, else 0 |
+| `lexicographic` | `vectors`, `order` | priority order over the values |
+
+The tool accepts `options`, `payoffs`, `method` and `extra` by name. Put `alpha`,
+`probabilities`, `valuations`, `aspiration`, `vectors` and `order` inside `extra`, for example
+`{"method": "hurwicz", "extra": {"alpha": 0.8}, "payoffs": {...}}`. A `probabilities` key given
+outside `extra` is dropped without a warning. The script reads all keys at the top level.
+
+`pareto` or `satisficing` given only `payoffs` returns an empty ranking with exit code 0.
 
 ## What it returns
 
-The recommended move and the decision rule behind it, the ranked alternatives, the threats
-(worlds where the plan fails) and opportunities (worlds it exploits), and an `ESCALATE` for
-branches the analysis cannot settle. Signed and replayable.
+`{"method": ..., "result": {"choice": ..., "ranking": [...], "scores": {...}}}`. The tool puts
+this under `result` in its own reply, so there the scores are at `result.result.scores`. Equal scores keep their input order (`pareto` lists each group alphabetically); ties are not
+marked.
+
+It does not run several rules at once, and returns no possible worlds, threats, opportunities,
+plan, escalation status or signature. No Nash or Level-k solver is included. The same input gives
+the same output.
 
 ## Guardrails
 
-- **Options and payoffs are given.** The skill reasons over the situation; it does not fabricate it.
-- **Name the rule.** Every recommendation states the decision method it came from — no hidden judgement.
-- **Escalate the undecided.** Genuinely open branches return `ESCALATE`, not a forced pick.
-- **Provider-neutral, local-first, no side effects.**
+- Options and payoffs are given; do not fabricate them.
+- Name the method with every recommendation.
+- Where rules disagree, say so; the choice between them is the user's.
 
 ## Pairing
 
-The planning member of the analytic lobe. Consumes `opponent-modeler` and `probability-tracker`;
-paired against the deductive governance lobe for reasoning under obligation.
-
+`opponent-modeler` and `probability-tracker` can supply numbers; carry them over yourself.

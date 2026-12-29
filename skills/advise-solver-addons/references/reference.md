@@ -8,23 +8,31 @@ Solver package is absent or the payload is invalid.
 
 ## Inputs
 
-- **policy** — add-on activation modes and thresholds (`world_model.mode`, `world_model.threshold`,
-  `metacognition.mode`, `metacognition.minimum_runs`).
-- **problem** — the problem context: `as_of` timestamp, `sources`, `claims_may_conflict`,
-  and `available_inputs`.
-- **runs** — optional array of prior run records (for metacognition eligibility). Records must
-  declare `verified: true` only after the host has verified the replay/signature.
+- **policy** — `world_model.mode`, `world_model.threshold` (default 2), `metacognition.mode`,
+  `metacognition.minimum_runs` (default 3). A mode that is not given is `off`, unless that block has
+  `enabled: true`: then the world model is `required` and metacognition is `manual`.
+- **problem** — the keys that are read: `as_of` or `reference_time`, `requires_current_state`,
+  `evidence_refs`, `sources`, `claims_may_conflict`, `freshness_required`, `available_inputs`.
+- **runs** — optional array of run records with the keys `run_id`, `scope_id`, `verified`,
+  `proposal_reviewer`. Any other key is ignored without a warning (`scope` is not `scope_id`).
+  Declare `verified: true` only after the host has verified the replay/signature.
+
+Unknown keys in `policy`, `problem` and run records are ignored without a warning, so check the spelling.
 
 ## What it returns
 
-Per add-on:
-- **score** — the computed eligibility score.
-- **threshold** — the configured threshold for recommendation.
-- **recommend** — whether the add-on is recommended given the score and mode.
-- **reason** — human-readable explanation.
-- **required_inputs** — what the add-on needs to function.
-- **missing_inputs** — what is absent from the current context.
-- **activation_performed** — always `false` (this skill advises, never activates).
+`schema`, `recommendations` (first `world_model`, then `metacognition`) and, once at the top level,
+`activation_performed`, always `false`. Each recommendation has:
+
+- **addon**, **mode**.
+- **eligible** — whether the policy and the counts allow it.
+- **recommended** — world model: same as eligible; metacognition: only in `scheduled` mode.
+- **score** — number of world-model signals, or number of verified runs.
+- **threshold** — the configured threshold or minimum.
+- **reasons** — short codes such as `multiple-sources` or `mixed-scopes`.
+- **required_inputs**, **missing_inputs** — the latter is empty when not eligible.
+- **expected_benefits**, **risks** — fixed lists for each add-on, not an assessment of the problem.
+- **authorization_required** — always `true`.
 
 ## Guardrails
 

@@ -1,6 +1,6 @@
 ---
 name: opponent-modeler
-description: Model an adversary - their options, payoffs, likely move, and exploitable tendencies. Solver analytic skill wrapping the installed loomground_solver kernel; fails closed without it. Use when the user needs to anticipate a specific adversary or counterparty before choosing a move. Triggers - "model the opponent", "what will they do", "predict their move", "where are they exploitable".
+description: Rank an opponent's possible moves by expected utility from payoffs and probabilities the user supplies. Solver analytic skill wrapping the installed loomground_solver kernel; fails closed without it. Use when the user can list a counterparty's options and value them from that side. Do not use it to infer their type from past behaviour or to find weaknesses; it returns only a choice, a ranking and scores. Triggers - "model the opponent", "rank their moves", "which move would they prefer".
 allowed-tools: solver_opponent_model
 governance:
   grade: L1
@@ -22,26 +22,47 @@ governance:
 
 # opponent-modeler
 
-Reason about what another agent will do. Given their available options and the payoffs they
-face, the kernel evaluates which move a payoff-driven opponent takes, infers their type from
-observed play, and surfaces exploitable tendencies — as a verifiable result, not a guess.
+Rank the other side's options as they would value them. The result is the move that scores
+highest under the chosen rule with the numbers given. It is not a forecast of what they will do.
 
 ## Run it
 
-Primary path: call `solver_opponent_model` with `{"payoffs":{...},"probabilities":{...}}` —
-the same JSON the script reads on stdin; it returns exactly what the script prints.
+Primary path: call `solver_opponent_model` with their moves as `payoffs`, the situations they may
+face as states, and `probabilities` for those states as they would see them:
 
-Shell fallback:
+```json
+{"payoffs": {"discount": {"we-add-ebikes": 30, "we-do-not": 45}, "loyalty-card": {"we-add-ebikes": 50, "we-do-not": 55},
+             "late-opening": {"we-add-ebikes": 20, "we-do-not": 90}},
+ "probabilities": {"we-add-ebikes": 0.4, "we-do-not": 0.6}}
+```
+
+It scores late-opening 62, loyalty-card 53, discount 39. Through the tool the path is `result.result`, for example `result.result.scores`.
+
+Shell fallback (output path `result.scores`):
 
 ```
-echo '{"payoffs":{...},"probabilities":{...}}' | python3 scripts/run.py
+echo '{"payoffs":{"discount":{"we-add-ebikes":30,"we-do-not":45},"loyalty-card":{"we-add-ebikes":50,"we-do-not":55},"late-opening":{"we-add-ebikes":20,"we-do-not":90}},"probabilities":{"we-add-ebikes":0.4,"we-do-not":0.6}}' | python3 scripts/run.py
 ```
 
 Delegates to the installed engine; holds no copied logic and exits non-zero if the engine is absent.
 
-The opponent model is released only by the workspace owner; until then it is a draft, not a decision.
+## Check how firm the answer is
+
+- Vary the probabilities: at 0.7 / 0.3 the example ranks loyalty-card first (51.5), then
+  late-opening (41).
+- Try another attitude with `"method"`: `maximin` (cautious) picks loyalty-card, `maximax` (bold)
+  picks late-opening, `minimax_regret` picks late-opening. The last three ignore the probabilities.
+
+Report close scores and disagreements instead of one certain move.
+
+## In the answer
+
+- Say whose scores these are; the user's estimate of the other side's values is an assumption.
+- The tool infers no type and no confidence, and reads no past behaviour. Any reading of their
+  habits or weak points is your own suggestion and must be labelled so.
+- The opponent model is released only by the workspace owner; until then it is a draft, not a decision. Say this in the answer.
 
 ## More
 
-- `references/reference.md` - full inputs, semantics, and guardrails.
-- `references/eval.json` - what it wraps, determinism, and test status.
+- `references/reference.md` - inputs, outputs, limits.
+- `references/eval.json` - what it wraps.
