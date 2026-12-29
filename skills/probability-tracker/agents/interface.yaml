@@ -1,4 +1,4 @@
 interface:
   display_name: "Probability Tracker"
-  short_description: "Track and update calibrated probabilities"
+  short_description: "Update a probability as evidence arrives"
   default_prompt: "Use $probability-tracker to track and update the probability given this evidence."

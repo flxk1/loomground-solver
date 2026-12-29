@@ -1,6 +1,6 @@
 ---
 name: probability-tracker
-description: Maintain and update a calibrated probability over an uncertain hypothesis as evidence arrives (Bayesian). Solver analytic skill wrapping the loomground_solver kernel; fails closed without it. Use when the user holds an uncertain hypothesis and wants its probability tracked and updated as evidence arrives. Triggers - "track the odds", "update the probability", "what's the likelihood now", "chances given this evidence".
+description: Update a probability over an uncertain hypothesis by Bayes' rule from a stated prior and likelihoods, one piece of evidence per call. Solver analytic skill wrapping the loomground_solver kernel; fails closed without it. Use when the user has a prior and can say how likely each piece of evidence is with and without the hypothesis. Do not use it without those numbers. Triggers - "track the odds", "update the probability", "what's the likelihood now", "chances given this evidence".
 allowed-tools: solver_probability
 governance:
   grade: L1
@@ -24,22 +24,32 @@ governance:
 
 # probability-tracker
 
-Keep an honest running estimate of how likely something is. Supply a prior and the evidence
-likelihoods; the kernel's Bayesian-update method returns the posterior with its working — a
-calibrated probability, not a number pulled from the air.
+Keep a running estimate of how likely something is. Each call applies Bayes' rule once and
+returns the new probabilities. It shows no working and stores nothing: you keep the running
+value and the log.
 
 ## Run it
 
-Primary path: call `solver_probability` with `{"prior":{...},"likelihoods":{...},"evidence":"e"}` —
-the same JSON the script reads on stdin; it returns exactly what the script prints.
+Primary path: call `solver_probability` with:
 
-Shell fallback:
+```json
+{"prior": {"puncture": 0.15, "sound": 0.85},
+ "likelihoods": {"puncture": {"low-reading": 0.9}, "sound": {"low-reading": 0.3}},
+ "evidence": "low-reading"}
+```
+
+It returns `scores` puncture 0.346154, sound 0.653846. Through the tool the path is `result.result`, for example `result.result.scores`.
+
+Shell fallback (output path `result.scores`):
 
 ```
-echo '{"prior":{...},"likelihoods":{...},"evidence":"e"}' | python3 scripts/run.py
+echo '{"prior":{"puncture":0.15,"sound":0.85},"likelihoods":{"puncture":{"low-reading":0.9},"sound":{"low-reading":0.3}},"evidence":"low-reading"}' | python3 scripts/run.py
 ```
 
 Delegates to the installed engine; holds no copied logic and exits non-zero if the engine is absent.
+
+For the next piece of evidence, pass the returned `scores` as the new `prior`. With likelihoods
+0.6 / 0.04 (a nail seen in the tyre) the example moves to puncture 0.888158.
 
 The posterior is released as the standing estimate only by the workspace owner.
 
@@ -48,10 +58,11 @@ The posterior is released as the standing estimate only by the workspace owner.
 - "What are the chances now, given this evidence?"
 - Keeping a running estimate that updates as observations come in.
 
-Do NOT invent a prior, and do NOT assert a probability the evidence does not support — an absent
-prior is made explicit, never guessed.
+Do NOT invent a prior, and do NOT assert a probability the evidence does not support. If there is
+no prior, say so and ask for one. Count the same evidence only once
+yourself; the tool does not detect repeats.
 
 ## More
 
-- `references/reference.md` - full inputs, semantics, and guardrails.
-- `references/eval.json` - what it wraps, determinism, and test status.
+- `references/reference.md` - inputs, outputs, limits.
+- `references/eval.json` - what it wraps.

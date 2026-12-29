@@ -1,6 +1,6 @@
 ---
 name: strategic-analysis
-description: Analyse a competitive/adversarial position - moves, threats, opportunities, plan - via the kernel's decision methods and possible-worlds. Solver analytic skill; fails closed without the kernel. Use when the user needs a competitive or adversarial position analysed into moves, threats, opportunities, and a plan. Triggers - "analyse this position", "what's my best move", "what are the threats", "think through the strategy".
+description: Rank the user's strategic options against the other side's possible moves, one decision rule per call, from payoffs the user supplies. Solver analytic skill; fails closed without the kernel. Use when the user can lay out options, rival moves and a value for each pairing. Do not use it for a Nash or other equilibrium, or to generate the options and payoffs. Triggers - "analyse this position", "what's my best move", "compare my options", "think through the strategy".
 allowed-tools: solver_strategy
 governance:
   grade: L1
@@ -22,27 +22,52 @@ governance:
 
 # strategic-analysis
 
-Think through a competitive position and come out with a defended recommendation. Given the moves
-open to each side and the payoffs at stake, the kernel evaluates options under several decision
-rules, plays them out across possible worlds, and reports the strongest line with the threats and
-opportunities it turns on.
+Rank your options against what the other side may do. One call applies one decision rule and
+returns `choice`, `ranking` and `scores`. Run several rules and compare.
 
 ## Run it
 
-Primary path: call `solver_strategy` with `{"payoffs":{...}}` —
-the same JSON the script reads on stdin; it returns exactly what the script prints.
+Primary path: call `solver_strategy` with your options as rows and their moves as states:
 
-Shell fallback:
+```json
+{"payoffs": {"open-sundays": {"rival-discounts": 4,  "rival-expands": 22, "rival-idle": 64},
+             "add-repairs":  {"rival-discounts": 18, "rival-expands": 26, "rival-idle": 33},
+             "no-change":    {"rival-discounts": 21, "rival-expands": 21, "rival-idle": 21}}}
+```
+
+With method `minimax_regret` (lower is better): open-sundays 17, add-repairs 31, no-change 43.
+Through the tool the path is `result.result`, for example `result.result.scores`.
+
+Shell fallback (output path `result.scores`):
 
 ```
-echo '{"payoffs":{...}}' | python3 scripts/run.py
+echo '{"payoffs":{"open-sundays":{"rival-discounts":4,"rival-expands":22,"rival-idle":64},"add-repairs":{"rival-discounts":18,"rival-expands":26,"rival-idle":33},"no-change":{"rival-discounts":21,"rival-expands":21,"rival-idle":21}}}' | python3 scripts/run.py
 ```
 
 Delegates to the installed engine; holds no copied logic and exits non-zero if the engine is absent.
 
-The strategic plan is released only by the workspace owner; until then it is a draft, not a decision.
+## Run the other rules too
+
+Repeat the same input with `"method"`, and show a table of the choices:
+
+| method | ranking in the example |
+|---|---|
+| `minimax_regret` (default) | open-sundays, add-repairs, no-change |
+| `maximin` (worst case) | no-change, add-repairs, open-sundays |
+| `maximax` (best case) | open-sundays, add-repairs, no-change |
+| `hurwicz` (default `alpha` 0.5) | open-sundays, add-repairs, no-change |
+
+Point out where they disagree. Change a value you are unsure of and run again: with 40 in place
+of 64, `minimax_regret` puts add-repairs first.
+
+## In the answer
+
+- Name the rule behind every recommendation.
+- Threats and opportunities are not returned. Read them from the payoff table and say it is your reading.
+- No equilibrium is computed. Never present a rule's result as a Nash equilibrium.
+- The strategic plan is released only by the workspace owner; until then it is a draft, not a decision.
 
 ## More
 
-- `references/reference.md` - full inputs, semantics, and guardrails.
-- `references/eval.json` - what it wraps, determinism, and test status.
+- `references/reference.md` - inputs, outputs, limits.
+- `references/eval.json` - what it wraps.

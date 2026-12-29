@@ -1,32 +1,44 @@
 # estimate-liability - reference
 
-## How it runs — wraps the installed kernel
+## What runs
 
-Uses the `loomground_solver` **Bayesian-update** inference method for the conditional probability
-and **expected-utility** for the exposure weighting, closing on the bounded `decision_space`
-(accepted / undecided / rejected) where a threshold is set. This skill supplies the factors and
-weights and reads the result; no copied maths, fails closed without the kernel.
+`scripts/run.py` and `solver_estimate_liability` call the installed `loomground_solver`
+`bayesian_update` method. This skill holds no calculation of its own.
 
 ## Inputs
 
-- **factors** — the evidence elements and, for each, its bearing on the outcome (likelihood).
-- **prior / base rate** — from precedent or context, stated explicitly.
-- **threshold** (optional) — the level above which action is warranted, for the decision space.
+- `prior` - `{hypothesis: p}`. List every outcome, including the negative one. With a single
+  hypothesis the result is always 1.0. Values are normalised after weighting.
+- `likelihoods` - `{hypothesis: {evidence key: p}}`, the chance of seeing that evidence under each
+  hypothesis.
+- `evidence` - one evidence key per call.
+
+The script and the tool also accept a `method` key that switches to another kernel method; this
+skill does not need one.
 
 ## What it returns
 
-A calibrated probability **range** (not a lone point), the factor-by-factor update chain, the
-assumptions it is most sensitive to, and — if a threshold was given — where it lands in the
-decision space. Replayable.
+`{"method": "bayesian_update", "result": {"choice": ..., "ranking": [...], "scores": {...}}}`.
+`scores` are the posterior probabilities, rounded to six places; `choice` is the highest one.
+The tool puts this output under `result` in its own reply (`result.result.scores`).
+
+It does not return a range, an update chain, sensitivities, an expected value, a threshold result
+or a signature. A sensitivity range and a chain come from further calls (see SKILL.md). Comparing a number
+with a threshold is your own step.
+
+## Silent failures to check
+
+- A misspelled evidence key, or none: every score is 0 and `choice` is still filled.
+- A hypothesis with no likelihood for the key: its score is 0.
+- No `prior`: empty result.
+
+The script exits with code 0 in all three cases.
 
 ## Guardrails
 
-- **A range, with assumptions.** Never a false point estimate; always the sensitivity.
-- **Inputs are stated.** Base rates and factor weights are explicit, never invented silently.
-- **Not legal advice.** An organisational estimate; a qualified lawyer owns the legal call.
-- **Provider-neutral, local-first, replayable.**
+- State the base rate and every likelihood; never fill one in silently.
+- An organisational estimate; a qualified lawyer owns the legal call.
 
 ## Pairing
 
-Consumes `probability-tracker`. Its probabilistic estimate can feed the separately licensed host
-governance package when a rule's triggering conditions turn on a likelihood.
+`probability-tracker` runs the same method for a running estimate.

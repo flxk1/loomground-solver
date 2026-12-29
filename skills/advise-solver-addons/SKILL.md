@@ -36,8 +36,8 @@ database and product adapter opaque. Use only declared request/run metadata.
 ## Workflow
 
 1. Build a JSON payload with `policy`, `problem`, and/or `runs`.
-2. Call `solver_advise_addons` with that payload (primary path); it returns
-   exactly what the script prints. Shell fallback: run
+2. Call `solver_advise_addons` with that payload (primary path); its `result`
+   is what the script prints. Shell fallback: run
    `python scripts/advise.py INPUT.json`, or pipe the payload on stdin.
 3. Report each score, threshold, reason, required input and missing input.
 4. State explicitly that `activation_performed` is false.
@@ -49,24 +49,42 @@ database and product adapter opaque. Use only declared request/run metadata.
 ```json
 {
   "policy": {
-    "world_model": {"mode": "recommend", "threshold": 2},
-    "metacognition": {"mode": "manual", "minimum_runs": 3}
+    "world_model": {"mode": "required", "threshold": 3},
+    "metacognition": {"mode": "manual", "minimum_runs": 2}
   },
   "problem": {
-    "as_of": "2026-07-19T00:00:00Z",
-    "sources": ["source:a", "source:b"],
-    "claims_may_conflict": true,
-    "available_inputs": ["context_provider", "reference_time"]
+    "requires_current_state": true,
+    "evidence_refs": ["note:opening-hours"],
+    "freshness_required": true,
+    "available_inputs": ["context_provider"]
   },
-  "runs": []
+  "runs": [
+    {"run_id": "a", "scope_id": "bike-shop", "verified": true, "proposal_reviewer": "reviewer-1"},
+    {"run_id": "b", "scope_id": "bike-shop", "verified": true}
+  ]
 }
 ```
 
 Allowed world-model modes are `off`, `recommend`, and `required`. Allowed
 metacognition modes are `off`, `manual`, and `scheduled`.
 
+The advisor reads only these keys of a run record. Any other key is ignored
+without a warning, so a run given with `scope` instead of `scope_id` falls into
+the `default` scope and mixed projects are not noticed. Check the spelling:
+
+- `verified` - JSON `true` counts the run; anything else does not.
+- `scope_id` - the project the run belongs to. This exact name. Runs without it
+  all count as one scope, `default`, so set it on every run.
+- `proposal_reviewer` - who reviews proposals; without it on any record,
+  `proposal-reviewer` is reported as missing when the add-on is eligible.
+- `run_id` - your own label; not read.
+
 Run records may declare `verified: true` only after the host has actually
 verified the replay/signature. Do not infer verification from a signature.
+
+With the payload above the call returns, among other fields: world model score 3 of threshold 3,
+recommended, missing `reference_time`; metacognition score 2 of 2, eligible, not recommended
+(`manual`); `activation_performed` false.
 
 ## Mathematics
 
@@ -80,7 +98,7 @@ W = I(time-sensitive) + I(current-state-required) + I(external-evidence)
 Recommend when the configured mode is not `off` and `W >= threshold`.
 
 Metacognition is eligible only when the number of declared verified records is
-at least `minimum_runs` and those records occupy at most one scope. `manual`
+at least `minimum_runs` and those records occupy at most one `scope_id`. `manual`
 mode is eligible but never automatically recommended. `scheduled` may be
 recommended. This is deterministic counting, not model judgment.
 
